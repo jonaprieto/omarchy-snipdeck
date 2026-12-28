@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Snipdeck
+Comment=Capture and annotate with Omasnap
+Comment[es]=Captura y anota con Omasnap
+Comment[da]=Tag billeder og annotér med Omasnap
+Comment[ar]=التقاط الصور وتحريرها باستخدام Omasnap
+Keywords=Screenshot;Xnip;Omasnap;Captura;
+Exec=snipdeck
+Icon=snipdeck
+Terminal=false
+Categories=Utility;
+StartupWMClass=snipdeck
