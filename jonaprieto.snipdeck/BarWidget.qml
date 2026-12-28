@@ -16,7 +16,21 @@ BarWidget {
   property bool opened: false
   property string directory: Quickshell.env("OMASNAP_SCREENSHOT_DIR") || Quickshell.env("HOME") + "/Pictures/Screenshots"
   property string feedback: ""
-  function close() { opened = false; feedback = "" }
+  property string pendingPath: ""
+  function close() { opened = false; feedback = ""; pendingPath = "" }
+  function trash(path) {
+    if (!opened || remover.running || !path || pendingPath !== path) return
+    pendingPath = ""
+    remover.command = ["gio", "trash", "--", path]
+    remover.running = true
+  }
+  Process {
+    id: remover
+    onExited: (code, status) => {
+      root.feedback = code === 0 ? "trashed" : "trashError"
+      reset.restart()
+    }
+  }
   function launch(args) {
     close()
     Quickshell.execDetached(args)
@@ -48,7 +62,12 @@ BarWidget {
 
   component Action: Button {
     foreground: Commons.Color.popups.text
-    bordered: true
+    implicitWidth: Style.space(32)
+    implicitHeight: Style.space(32)
+    horizontalPadding: 0
+    verticalPadding: 0
+    iconSize: Style.space(16)
+    Accessible.name: tooltipText
   }
 
   PopupCard {
@@ -57,7 +76,7 @@ BarWidget {
     bar: root.bar
     owner: root
     open: root.opened
-    contentWidth: popup.fittedContentWidth(Style.space(410))
+    contentWidth: popup.fittedContentWidth(Style.space(348))
     contentHeight: popup.fittedContentHeight(column.implicitHeight)
 
     Column {
@@ -76,8 +95,8 @@ BarWidget {
           font.pixelSize: Style.font.body
           font.bold: true
         }
-        Action { text: strings.t("folder"); onClicked: root.launch(["xdg-open", root.directory]) }
-        Action { text: strings.t("new"); selected: true; onClicked: root.capture() }
+        Action { iconText: "󰉋"; tooltipText: strings.t("folder"); onClicked: root.launch(["xdg-open", root.directory]) }
+        Button { foreground: Commons.Color.popups.text; iconText: "󰐕"; text: strings.t("new"); selected: true; onClicked: root.capture() }
       }
       Text {
         visible: shots.count === 0
@@ -90,7 +109,10 @@ BarWidget {
       ListView {
         id: shots
         width: parent.width
-        height: Math.min(count, 5) * Style.space(90)
+        readonly property real rowHeight: Style.space(64)
+        height: Math.min(count, 5) * rowHeight
+        onCountChanged: root.pendingPath = ""
+        onMovementStarted: root.pendingPath = ""
         clip: true
         model: FolderListModel {
           folder: "file://" + root.directory.split("/").map(encodeURIComponent).join("/")
@@ -100,50 +122,99 @@ BarWidget {
           sortField: FolderListModel.Time
           sortReversed: false
         }
-        delegate: RowLayout {
+        delegate: Item {
           id: shot
           required property string filePath
           required property url fileUrl
           required property date fileModified
+          required property int index
+          readonly property bool confirming: root.pendingPath === filePath
           width: shots.width
-          height: Style.space(90)
-          spacing: Style.space(12)
-          Image {
-            Layout.preferredWidth: Style.space(116)
-            Layout.preferredHeight: Style.space(76)
-            sourceSize: Qt.size(232, 152)
-            fillMode: Image.PreserveAspectFit
-            asynchronous: true
-            cache: false
-            source: root.opened ? shot.fileUrl : ""
-            TapHandler { onTapped: root.launch(["xdg-open", shot.filePath]) }
+          height: shots.rowHeight
+          Rectangle {
+            width: parent.width
+            height: 1
+            color: Qt.alpha(Commons.Color.popups.text, 0.12)
           }
-          Column {
-            Layout.fillWidth: true
-            spacing: Style.space(5)
-            Text {
-              textFormat: Text.PlainText
-              text: shot.fileModified.toLocaleString(Qt.locale(strings.language), Locale.ShortFormat)
-              color: Commons.Color.popups.text
-              font.family: Style.font.family
-              font.pixelSize: Style.font.body
+          RowLayout {
+            anchors.fill: parent
+            spacing: Style.space(10)
+            Image {
+              Layout.preferredWidth: Style.space(84)
+              Layout.preferredHeight: Style.space(50)
+              sourceSize: Qt.size(200, 120)
+              fillMode: Image.PreserveAspectFit
+              asynchronous: true
+              cache: false
+              source: root.opened ? shot.fileUrl : ""
+              TapHandler { onTapped: root.launch(["xdg-open", shot.filePath]) }
+              HoverHandler { cursorShape: Qt.PointingHandCursor }
+            }
+            Column {
+              Layout.fillWidth: true
+              spacing: Style.space(3)
+              Text {
+                textFormat: Text.PlainText
+                text: shot.fileModified.toLocaleTimeString(Qt.locale(strings.language), "HH:mm:ss")
+                color: Commons.Color.popups.text
+                font.family: Style.font.family
+                font.pixelSize: Style.font.body
+                font.bold: true
+              }
+              Text {
+                textFormat: Text.PlainText
+                text: shot.fileModified.toLocaleDateString(Qt.locale(strings.language), Locale.ShortFormat)
+                color: Qt.alpha(Commons.Color.popups.text, 0.75)
+                font.family: Style.font.family
+                font.pixelSize: Style.font.caption
+              }
             }
             Row {
-              spacing: Style.space(5)
+              visible: !shot.confirming
+              spacing: Style.space(2)
               Action {
-                text: strings.t("edit")
+                iconText: "󰏫"
+                tooltipText: strings.t("edit")
                 onClicked: root.launch(["omasnap", "--file", shot.filePath])
               }
               Action {
-                text: strings.t("copy")
+                iconText: "󰆏"
+                tooltipText: strings.t("copy")
                 enabled: !copier.running
                 onClicked: {
-                  // The filename is a separate argument, never shell source.
                   copier.command = ["sh", "-c", 'exec wl-copy --type image/png < "$1"', "snipdeck", shot.filePath]
                   copier.running = true
                 }
               }
-              Action { text: strings.t("open"); onClicked: root.launch(["xdg-open", shot.filePath]) }
+              Action {
+                iconText: "󰏌"
+                tooltipText: strings.t("open")
+                onClicked: root.launch(["xdg-open", shot.filePath])
+              }
+              Action {
+                iconText: "󰆴"
+                tooltipText: strings.t("trash")
+                foreground: hot ? Commons.Color.urgent : Commons.Color.popups.text
+                enabled: !remover.running
+                onClicked: root.pendingPath = shot.filePath
+              }
+            }
+            Row {
+              visible: shot.confirming
+              spacing: Style.space(4)
+              Button {
+                text: strings.t("confirm")
+                iconText: "󰆴"
+                foreground: Commons.Color.popups.text
+                accent: Commons.Color.urgent
+                selected: true
+                onClicked: root.trash(shot.filePath)
+              }
+              Action {
+                iconText: "󰅖"
+                tooltipText: strings.t("cancel")
+                onClicked: root.pendingPath = ""
+              }
             }
           }
         }

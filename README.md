@@ -19,3 +19,5 @@ Ejecuta `bin/test` para compilar y probar con Qt 6 y CMake. Instala con `cmake -
 ## Barra de Omarchy
 
 El widget `jonaprieto.snipdeck` abre el historial con clic izquierdo y el panel de captura con clic derecho. Lee los PNG guardados en `~/Pictures/Screenshots` o en `OMASNAP_SCREENSHOT_DIR`. Desplázate para ver más. Abre una miniatura con el visor predeterminado, edítala con Omasnap o copia su contenido con wl-copy. Los recortes que solo se copiaron al portapapeles no aparecen en el historial.
+
+Los iconos de cada fila permiten editar, copiar, abrir y mover a la papelera. Confirma con el segundo botón de papelera o cancela con ×. Para recuperar una captura, abre la papelera del gestor de archivos. Esta acción requiere `gio`.

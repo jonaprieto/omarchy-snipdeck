@@ -1,1 +1,15 @@
-{"new":"New capture","folder":"Folder","edit":"Edit","copy":"Copy","open":"Open","empty":"No saved screenshots","error":"Could not copy the image","copied":"Copied"}
+{
+  "new": "New capture",
+  "folder": "Folder",
+  "edit": "Edit",
+  "copy": "Copy",
+  "open": "Open",
+  "empty": "No saved screenshots",
+  "error": "Could not copy the image",
+  "copied": "Copied",
+  "trash": "Move to Trash",
+  "confirm": "Trash?",
+  "cancel": "Cancel",
+  "trashed": "Moved to Trash",
+  "trashError": "Trash failed"
+}

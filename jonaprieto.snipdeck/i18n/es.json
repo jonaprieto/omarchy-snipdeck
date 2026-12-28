@@ -1,1 +1,15 @@
-{"new":"Nueva captura","folder":"Carpeta","edit":"Editar","copy":"Copiar","open":"Abrir","empty":"No hay capturas guardadas","error":"No se pudo copiar la imagen","copied":"Copiada"}
+{
+  "new": "Nueva captura",
+  "folder": "Carpeta",
+  "edit": "Editar",
+  "copy": "Copiar",
+  "open": "Abrir",
+  "empty": "No hay capturas guardadas",
+  "error": "No se pudo copiar la imagen",
+  "copied": "Copiada",
+  "trash": "Mover a la papelera",
+  "confirm": "¿Eliminar?",
+  "cancel": "Cancelar",
+  "trashed": "En papelera",
+  "trashError": "Error al borrar"
+}
