@@ -15,3 +15,7 @@ Panel de captura para Omarchy con Omasnap instalado. El temporizador oculta el p
 | Q | Salir |
 
 Ejecuta `bin/test` para compilar y probar con Qt 6 y CMake. Instala con `cmake --install build --prefix ~/.local`.
+
+## Barra de Omarchy
+
+El widget `jonaprieto.snipdeck` abre el historial con clic izquierdo y el panel de captura con clic derecho. Lee los PNG guardados en `~/Pictures/Screenshots` o en `OMASNAP_SCREENSHOT_DIR`. Desplázate para ver más. Abre una miniatura con el visor predeterminado, edítala con Omasnap o copia su contenido con wl-copy. Los recortes que solo se copiaron al portapapeles no aparecen en el historial.
