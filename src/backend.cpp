@@ -1,7 +1,47 @@
 #include "backend.h"
 #include <QTimer>
 
-Backend::Backend(QString program) : executable(program) {
+#include <QFileInfo>
+#include <QSaveFile>
+#include <QStandardPaths>
+
+QString Backend::preferencePath() {
+    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/snipdeck-edit-first";
+}
+
+bool Backend::readPreference(const QString &path) {
+    QFile file(path);
+    return !file.open(QIODevice::ReadOnly) || file.read(16).trimmed() != "off";
+}
+
+void Backend::refreshPreference() {
+    if (preferenceFile.isEmpty()) return;
+    if (!watcher.files().contains(preferenceFile) && QFile::exists(preferenceFile))
+        watcher.addPath(preferenceFile);
+    bool value = readPreference(preferenceFile);
+    if (edit != value) {
+        edit = value;
+        emit changed();
+    }
+}
+
+void Backend::setEditFirst(bool enabled) {
+    QSaveFile file(preferenceFile);
+    file.setDirectWriteFallback(false);
+    const QByteArray data = enabled ? "on\n" : "off\n";
+    writeError = !file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit();
+    refreshPreference();
+    emit changed();
+}
+
+Backend::Backend(QString program, QString preference)
+    : preferenceFile(preference), executable(program) {
+    if (!preferenceFile.isEmpty()) {
+        watcher.addPath(QFileInfo(preferenceFile).absolutePath());
+        connect(&watcher, &QFileSystemWatcher::directoryChanged, this, &Backend::refreshPreference);
+        connect(&watcher, &QFileSystemWatcher::fileChanged, this, &Backend::refreshPreference);
+        refreshPreference();
+    }
     connect(&process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError reason) {
         if (reason == QProcess::FailedToStart) finish(false);
     });

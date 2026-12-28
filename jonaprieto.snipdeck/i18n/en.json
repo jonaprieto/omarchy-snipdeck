@@ -11,5 +11,8 @@
   "confirm": "Trash?",
   "cancel": "Cancel",
   "trashed": "Moved to Trash",
-  "trashError": "Trash failed"
+  "trashError": "Trash failed",
+  "immediate": "Edit immediately",
+  "drag": "Drag to share",
+  "saveError": "Setting not saved"
 }

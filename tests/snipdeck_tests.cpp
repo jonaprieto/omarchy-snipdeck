@@ -170,6 +170,20 @@ class SnipdeckTests : public QObject {
 private slots:
     void initTestCase() { QQuickStyle::setStyle("Material"); }
 
+    void persistentEditSetting() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("edit");
+        Backend first("omasnap", path), second("omasnap", path);
+        QVERIFY(first.editFirst());
+        first.setEditFirst(false);
+        QTRY_VERIFY(!second.editFirst());
+        Backend restarted("omasnap", path);
+        QVERIFY(!restarted.editFirst());
+        second.setEditFirst(true);
+        QTRY_VERIFY(first.editFirst());
+        QTRY_VERIFY(restarted.editFirst());
+    }
+
     void captureModes() {
         QStringList modes{"smart","--capture-region","--capture-window","--capture-fullscreen","--scroll","--clipboard"};
         for (int i = 0; i < modes.size(); ++i) {
@@ -391,7 +405,7 @@ private slots:
         Translator translator(dir.path() + "/language");
         QCoreApplication::installTranslator(&translator);
         Theme theme(dir.path());
-        Backend backend;
+        Backend backend("omasnap", dir.filePath("edit"));
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -410,6 +424,14 @@ private slots:
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
 
+        QTest::keyClick(window, Qt::Key_E);
+        QVERIFY(!backend.editFirst());
+        auto *toggle = item(window->contentItem(), "editSwitch");
+        QVERIFY(toggle);
+        QVERIFY(!toggle->property("checked").toBool());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          toggle->mapToScene(QPointF(16,16)).toPoint());
+        QVERIFY(backend.editFirst());
         QTest::keyClick(window, Qt::Key_3);
         QCOMPARE(window->property("mode").toInt(), 2);
         QTest::keyClick(window, Qt::Key_T);

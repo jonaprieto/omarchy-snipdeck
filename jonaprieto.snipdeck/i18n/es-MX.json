@@ -11,5 +11,8 @@
   "confirm": "¿Eliminar?",
   "cancel": "Cancelar",
   "trashed": "En papelera",
-  "trashError": "Error al borrar"
+  "trashError": "Error al borrar",
+  "immediate": "Editar al capturar",
+  "drag": "Arrastra para compartir",
+  "saveError": "Error al guardar"
 }

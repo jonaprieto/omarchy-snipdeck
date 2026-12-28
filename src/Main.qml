@@ -32,7 +32,7 @@ ApplicationWindow {
     Shortcut { sequence: "Q"; onActivated: Qt.quit() }
     Shortcut { sequence: "Space"; enabled: !help.visible; onActivated: win.start() }
     Shortcut { sequence: "T"; enabled: !help.visible; onActivated: win.cycle() }
-    Shortcut { sequence: "E"; enabled: !help.visible && edit.enabled; onActivated: edit.toggle() }
+    Shortcut { sequence: "E"; enabled: !help.visible && edit.enabled; onActivated: backend.setEditFirst(!backend.editFirst) }
     Shortcut { sequence: "Ctrl+V"; enabled: !help.visible; onActivated: backend.capture(5, 0, false) }
     Shortcut { sequence: "1"; enabled: !help.visible; onActivated: win.mode = 0 }
     Shortcut { sequence: "2"; enabled: !help.visible; onActivated: win.mode = 1 }
@@ -96,9 +96,14 @@ ApplicationWindow {
                 Item { Layout.fillWidth: true }
                 Switch {
                     id: edit
+                    objectName: "editSwitch"
                     enabled: win.mode !== 4
-                    checked: true
-                    text: qsTr("Annotate first")
+                    checked: backend.editFirst
+                    onToggled: {
+                        backend.setEditFirst(checked)
+                        checked = Qt.binding(() => backend.editFirst)
+                    }
+                    text: qsTr("Edit immediately")
                     focusPolicy: Qt.NoFocus
                 }
             }
@@ -106,7 +111,8 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 color: backend.failed ? theme.accent : theme.foreground
-                text: backend.failed ? qsTr("Check Omasnap and the clipboard image, then retry.")
+                text: backend.saveFailed ? qsTr("Could not save the edit setting.")
+                    : backend.failed ? qsTr("Check Omasnap and the clipboard image, then retry.")
                     : win.mode === 4 ? qsTr("Select an area, then choose a scrolling direction.")
                     : edit.checked ? qsTr("Edit before copying or saving.") : qsTr("Copy and preview with Omasnap settings.")
             }
@@ -172,7 +178,7 @@ ApplicationWindow {
                     { keys: "Space", action: qsTr("Capture") },
                     { keys: "1–5", action: qsTr("Choose mode") },
                     { keys: "T", action: qsTr("Cycle delay") },
-                    { keys: "E", action: qsTr("Annotate first") },
+                    { keys: "E", action: qsTr("Edit immediately") },
                     { keys: "Ctrl+V", action: qsTr("Edit clipboard image") },
                     { keys: "?", action: qsTr("Show or hide the shortcuts") },
                     { keys: "Q", action: qsTr("Quit") }

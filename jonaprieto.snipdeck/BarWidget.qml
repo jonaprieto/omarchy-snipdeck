@@ -13,12 +13,30 @@ BarWidget {
   moduleName: "jonaprieto.snipdeck"
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
-  readonly property string version: "0.2.0"
+  readonly property string version: "0.3.0"
+  property bool dragging: false
+  property bool editFirst: true
+  FileView {
+    id: preference
+    path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/snipdeck-edit-first"
+    watchChanges: true
+    atomicWrites: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.editFirst = text().trim() !== "off"
+    onLoadFailed: root.editFirst = true
+    onSaved: root.editFirst = text().trim() !== "off"
+    onSaveFailed: {
+      root.feedback = "saveError"
+      reset.restart()
+      reload()
+    }
+  }
   property bool opened: false
   property string directory: Quickshell.env("OMASNAP_SCREENSHOT_DIR") || Quickshell.env("HOME") + "/Pictures/Screenshots"
   property string feedback: ""
   property string pendingPath: ""
-  function close() { opened = false; feedback = ""; pendingPath = "" }
+  function close() { if (dragging) return; opened = false; feedback = ""; pendingPath = "" }
   function trash(path) {
     if (!opened || remover.running || !path || pendingPath !== path) return
     pendingPath = ""
@@ -77,7 +95,8 @@ BarWidget {
     bar: root.bar
     owner: root
     open: root.opened
-    contentWidth: popup.fittedContentWidth(Style.space(348))
+    triggerMode: root.dragging ? "hover" : "click"
+    contentWidth: popup.fittedContentWidth(Style.space(376))
     contentHeight: popup.fittedContentHeight(column.implicitHeight)
 
     Column {
@@ -98,6 +117,26 @@ BarWidget {
         }
         Action { iconText: "󰉋"; tooltipText: strings.t("folder"); onClicked: root.launch(["xdg-open", root.directory]) }
         Button { foreground: Commons.Color.popups.text; iconText: "󰐕"; text: strings.t("new"); selected: true; onClicked: root.capture() }
+      }
+      RowLayout {
+        width: parent.width
+        Text {
+          Layout.fillWidth: true
+          textFormat: Text.PlainText
+          text: strings.t("immediate")
+          color: Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+        }
+        ToggleSwitch {
+          foreground: Commons.Color.popups.text
+          checked: root.editFirst
+          Accessible.name: strings.t("immediate")
+          onToggled: {
+            root.editFirst = !root.editFirst
+            preference.setText(root.editFirst ? "on\n" : "off\n")
+          }
+        }
       }
       Text {
         visible: shots.count === 0
@@ -148,8 +187,27 @@ BarWidget {
               asynchronous: true
               cache: false
               source: root.opened ? shot.fileUrl : ""
+              Drag.dragType: Drag.Automatic
+              Drag.supportedActions: Qt.CopyAction
+              Drag.proposedAction: Qt.CopyAction
+              Drag.mimeData: ({ "text/uri-list": "file://" + shot.filePath.split("/").map(encodeURIComponent).join("/") + "\r\n" })
+              Drag.imageSource: source
+              Drag.imageSourceSize: Qt.size(120, 80)
+              Drag.hotSpot: Qt.point(12, 12)
+              Drag.active: handle.active
+              Drag.onDragStarted: root.dragging = true
+              Drag.onDragFinished: action => {
+                root.dragging = false
+                if (action === Qt.CopyAction) root.close()
+              }
+              DragHandler {
+                id: handle
+                target: null
+                acceptedButtons: Qt.LeftButton
+                cursorShape: Qt.ClosedHandCursor
+              }
               TapHandler { onTapped: root.launch(["xdg-open", shot.filePath]) }
-              HoverHandler { cursorShape: Qt.PointingHandCursor }
+              HoverHandler { cursorShape: Qt.OpenHandCursor }
             }
             Column {
               Layout.fillWidth: true
@@ -220,14 +278,25 @@ BarWidget {
           }
         }
       }
-      Text {
-        textFormat: Text.PlainText
-        anchors.right: parent.right
-        text: "v" + root.version
-        color: Commons.Color.popups.text
-        opacity: 0.5
-        font.family: Style.font.family
-        font.pixelSize: Style.font.caption
+      RowLayout {
+        width: parent.width
+        Text {
+          Layout.fillWidth: true
+          textFormat: Text.PlainText
+          text: shots.count ? strings.t("drag") : ""
+          color: Commons.Color.popups.text
+          opacity: 0.75
+          font.family: Style.font.family
+          font.pixelSize: Style.font.caption
+        }
+        Text {
+          textFormat: Text.PlainText
+          text: "v" + root.version
+          color: Commons.Color.popups.text
+          opacity: 0.5
+          font.family: Style.font.family
+          font.pixelSize: Style.font.caption
+        }
       }
     }
   }

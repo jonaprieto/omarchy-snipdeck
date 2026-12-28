@@ -15,10 +15,20 @@
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
+    if (argc == 3 && QByteArray(argv[1]) == "--quick") {
+        QCoreApplication app(argc, argv);
+        const QByteArray mode(argv[2]);
+        if (mode != "smart" && mode != "fullscreen") return 1;
+        const auto args = Backend::arguments(mode == "smart" ? 0 : 3,
+                                             Backend::readPreference(Backend::preferencePath()));
+        if (QProcess::startDetached("omasnap", args)) return 0;
+        qCritical("Cannot start Omasnap");
+        return 1;
+    }
     QGuiApplication app(argc, argv);
     app.setQuitOnLastWindowClosed(false);
     app.setApplicationName("snipdeck");
-    app.setApplicationVersion("0.2.0");
+    app.setApplicationVersion("0.3.0");
 
     // Matches the window to snipdeck.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -34,7 +44,7 @@ int main(int argc, char *argv[]) {
     app.installTranslator(&translator);
 
     Theme theme;
-    Backend backend;
+    Backend backend("omasnap", Backend::preferencePath());
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
