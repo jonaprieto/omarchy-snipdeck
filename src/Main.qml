@@ -138,6 +138,15 @@ ApplicationWindow {
         }
     }
 
+    Label {
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 12
+        text: "v" + Qt.application.version
+        opacity: 0.5
+        font.pixelSize: 11
+    }
+
     Popup {
         id: help
         objectName: "help"

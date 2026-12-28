@@ -13,6 +13,7 @@ BarWidget {
   moduleName: "jonaprieto.snipdeck"
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
+  readonly property string version: "0.2.0"
   property bool opened: false
   property string directory: Quickshell.env("OMASNAP_SCREENSHOT_DIR") || Quickshell.env("HOME") + "/Pictures/Screenshots"
   property string feedback: ""
@@ -218,6 +219,15 @@ BarWidget {
             }
           }
         }
+      }
+      Text {
+        textFormat: Text.PlainText
+        anchors.right: parent.right
+        text: "v" + root.version
+        color: Commons.Color.popups.text
+        opacity: 0.5
+        font.family: Style.font.family
+        font.pixelSize: Style.font.caption
       }
     }
   }
