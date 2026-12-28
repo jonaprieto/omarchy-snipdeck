@@ -1,5 +1,6 @@
 // Snipdeck opens the selected Omasnap workflow.
 
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QKeySequence>
@@ -14,6 +15,11 @@
 #include "theme.h"
 #include "translator.h"
 
+static QString editorPath() {
+    const QString path = QCoreApplication::applicationDirPath() + "/snipdeck-editor";
+    return QFileInfo(path).isExecutable() ? path : QStringLiteral("snipdeck-editor");
+}
+
 int main(int argc, char *argv[]) {
     if (argc == 3 && QByteArray(argv[1]) == "--quick") {
         QCoreApplication app(argc, argv);
@@ -21,14 +27,14 @@ int main(int argc, char *argv[]) {
         if (mode != "smart" && mode != "fullscreen") return 1;
         const auto args = Backend::arguments(mode == "smart" ? 0 : 3,
                                              Backend::readPreference(Backend::preferencePath()));
-        if (QProcess::startDetached("omasnap", args)) return 0;
-        qCritical("Cannot start Omasnap");
+        if (QProcess::startDetached(editorPath(), args)) return 0;
+        qCritical("Cannot start snipdeck-editor");
         return 1;
     }
     QGuiApplication app(argc, argv);
     app.setQuitOnLastWindowClosed(false);
     app.setApplicationName("snipdeck");
-    app.setApplicationVersion("0.3.0");
+    app.setApplicationVersion("0.4.0");
 
     // Matches the window to snipdeck.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -44,7 +50,7 @@ int main(int argc, char *argv[]) {
     app.installTranslator(&translator);
 
     Theme theme;
-    Backend backend("omasnap", Backend::preferencePath());
+    Backend backend(editorPath(), Backend::preferencePath());
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);

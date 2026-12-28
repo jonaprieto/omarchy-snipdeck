@@ -3,11 +3,11 @@ set -eu
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export XDG_CONFIG_HOME="$tmp" PATH="$tmp:$PATH"
-cat > "$tmp/omasnap" <<'END'
+cat > "$tmp/snipdeck-editor" <<'END'
 #!/bin/sh
 echo "$*" > "$XDG_CONFIG_HOME/result"
 END
-chmod +x "$tmp/omasnap"
+chmod +x "$tmp/snipdeck-editor"
 for mode in smart fullscreen; do
   args=smart
   if [[ $mode == fullscreen ]]; then args=--capture-fullscreen; fi

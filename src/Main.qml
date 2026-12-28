@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import QtQuick.Shapes
 
 ApplicationWindow {
     id: win
@@ -74,11 +75,30 @@ ApplicationWindow {
                         }
                         contentItem: Column {
                             spacing: 2; topPadding: 9
-                            Label {
+                            Item {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: ["✦", "⌗", "▣", "▭", "↕"][tile.index]
-                                font.pixelSize: 23; height: 36; verticalAlignment: Text.AlignVCenter
-                                color: win.mode === tile.index ? theme.accent : theme.foreground
+                                width: 28; height: 36
+                                Shape {
+                                    preferredRendererType: Shape.CurveRenderer
+                                    anchors.centerIn: parent
+                                    width: 24; height: 24
+                                    ShapePath {
+                                        strokeWidth: 1.8
+                                        strokeColor: win.mode === tile.index ? theme.accent : theme.foreground
+                                        fillColor: "transparent"
+                                        capStyle: ShapePath.RoundCap
+                                        joinStyle: ShapePath.RoundJoin
+                                        PathSvg {
+                                            path: [
+                                                "M3 8V4H8 M16 4H21V8 M3 16V20H8 M11 10L21 14L17 15L20 20L18 21L15 16L13 19Z",
+                                                "M3 7V3H7 M10 3H14 M17 3H21V7 M21 10V14 M21 17V21H17 M14 21H10 M7 21H3V17 M3 14V10 M12 9V15 M9 12H15",
+                                                "M3 4H21V20H3Z M3 9H21 M6 6.5H6.3 M9 6.5H9.3",
+                                                "M2 4H22V17H2Z M12 17V21 M8 21H16",
+                                                "M4 3H20 M4 21H20 M12 6V18 M8 10L12 6L16 10 M8 14L12 18L16 14"
+                                            ][tile.index]
+                                        }
+                                    }
+                                }
                             }
                             Label { anchors.horizontalCenter: parent.horizontalCenter; text: tile.modelData }
                         }

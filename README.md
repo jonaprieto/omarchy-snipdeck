@@ -27,3 +27,23 @@ Los iconos de cada fila permiten editar, copiar, abrir y mover a la papelera. Co
 Activa «Editar al capturar» en la barra o pulsa E en el panel. La opción está activa inicialmente y se guarda en `~/.config/snipdeck-edit-first`. Los comandos `snipdeck --quick smart` y `snipdeck --quick fullscreen` siguen esa preferencia. Se usan para Impr Pant, Super+Ctrl+Alt+C y los atajos de MacMode ⌘⇧3 y ⌘⇧4. Los atajos de solo copia omiten el editor. Las capturas con desplazamiento se editan desde la vista previa.
 
 Arrastra una miniatura del historial hacia una aplicación que acepte archivos PNG. Se comparte el archivo guardado completo. Haz clic para abrirlo.
+
+## Matemáticas y desenfoque
+
+![Editor de Snipdeck con una fórmula y un área desenfocada](editor.png)
+
+Pulsa **J** o elige **∑**, haz clic en la captura, escribe una expresión como
+`x_{1,2} = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}` y pulsa **Enter**.
+Puedes editarla con doble clic antes de exportar. Se admite un subconjunto de
+LaTeX, con fracciones, raíces, potencias, subíndices y símbolos comunes. Pulsa
+**T** para volver al texto normal.
+
+Pulsa **U** o elige la gota y arrastra un rectángulo para desenfocarlo.
+Para ocultar datos privados usa el escudo **D**. El desenfoque puede dejar detalles visibles.
+
+Snipdeck 0.4 necesita el editor de la rama local de Omasnap 1.27.0 en
+`~/Work/snipdeck-omasnap`. Desde ese directorio ejecuta `bin/build` y
+`install -Dm755 build/omasnap ~/.local/bin/snipdeck-editor`. Se mantiene el
+paquete original de Omarchy.
+
+Para compartir, arrastra la miniatura o la hora de una captura desde el historial. El panel se aparta durante el arrastre. Desde la vista previa flotante, arrastra la imagen para compartir y usa Mayús al arrastrar para mover la ventana. En el editor pulsa P para fijar la imagen y arrastrarla. El destino debe aceptar archivos o imágenes.

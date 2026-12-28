@@ -13,7 +13,7 @@ BarWidget {
   moduleName: "jonaprieto.snipdeck"
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
-  readonly property string version: "0.3.0"
+  readonly property string version: "0.4.0"
   property bool dragging: false
   property bool editFirst: true
   FileView {
@@ -94,7 +94,10 @@ BarWidget {
     anchorItem: root
     bar: root.bar
     owner: root
-    open: root.opened
+    // Release the popup grab and empty its input mask during the native
+    // drag. Keep the Wayland source mapped until the receiver finishes.
+    open: root.opened && !root.dragging
+    visible: root.opened || root.dragging
     triggerMode: root.dragging ? "hover" : "click"
     contentWidth: popup.fittedContentWidth(Style.space(376))
     contentHeight: popup.fittedContentHeight(column.implicitHeight)
@@ -165,6 +168,7 @@ BarWidget {
         delegate: Item {
           id: shot
           required property string filePath
+          required property double fileSize
           required property url fileUrl
           required property date fileModified
           required property int index
@@ -180,6 +184,7 @@ BarWidget {
             anchors.fill: parent
             spacing: Style.space(10)
             Image {
+              id: thumb
               Layout.preferredWidth: Style.space(84)
               Layout.preferredHeight: Style.space(50)
               sourceSize: Qt.size(200, 120)
@@ -187,27 +192,6 @@ BarWidget {
               asynchronous: true
               cache: false
               source: root.opened ? shot.fileUrl : ""
-              Drag.dragType: Drag.Automatic
-              Drag.supportedActions: Qt.CopyAction
-              Drag.proposedAction: Qt.CopyAction
-              Drag.mimeData: ({ "text/uri-list": "file://" + shot.filePath.split("/").map(encodeURIComponent).join("/") + "\r\n" })
-              Drag.imageSource: source
-              Drag.imageSourceSize: Qt.size(120, 80)
-              Drag.hotSpot: Qt.point(12, 12)
-              Drag.active: handle.active
-              Drag.onDragStarted: root.dragging = true
-              Drag.onDragFinished: action => {
-                root.dragging = false
-                if (action === Qt.CopyAction) root.close()
-              }
-              DragHandler {
-                id: handle
-                target: null
-                acceptedButtons: Qt.LeftButton
-                cursorShape: Qt.ClosedHandCursor
-              }
-              TapHandler { onTapped: root.launch(["xdg-open", shot.filePath]) }
-              HoverHandler { cursorShape: Qt.OpenHandCursor }
             }
             Column {
               Layout.fillWidth: true
@@ -234,7 +218,7 @@ BarWidget {
               Action {
                 iconText: "󰏫"
                 tooltipText: strings.t("edit")
-                onClicked: root.launch(["omasnap", "--file", shot.filePath])
+                onClicked: root.launch([Quickshell.env("HOME") + "/.local/bin/snipdeck-editor", "--file", shot.filePath])
               }
               Action {
                 iconText: "󰆏"
@@ -275,6 +259,50 @@ BarWidget {
                 onClicked: root.pendingPath = ""
               }
             }
+          }
+          FileView {
+            id: png
+            preload: true
+            printErrors: false
+            path: root.opened && (share.containsMouse || share.pressed || root.dragging && share.started)
+                  && shot.fileSize <= 16777216 ? shot.filePath : ""
+          }
+          MouseArea {
+            id: share
+            width: Math.min(parent.width * 0.53, Style.space(175))
+            height: parent.height
+            enabled: !shot.confirming
+            hoverEnabled: true
+            preventStealing: true
+            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+            property point origin
+            property bool started: false
+            Drag.dragType: Drag.Automatic
+            Drag.supportedActions: Qt.CopyAction
+            Drag.proposedAction: Qt.CopyAction
+            Drag.mimeData: {
+              const payload = { "text/uri-list": "file://" + shot.filePath.split("/").map(encodeURIComponent).join("/") + "\r\n" }
+              if (png.path && png.loaded) payload["image/png"] = png.data()
+              return payload
+            }
+            Drag.imageSource: thumb.source
+            Drag.imageSourceSize: Qt.size(108, 72)
+            Drag.hotSpot: Qt.point(10, 10)
+            onPressed: mouse => {
+              origin = Qt.point(mouse.x, mouse.y)
+              started = false
+            }
+            onPositionChanged: mouse => {
+              if (!pressed || started || Math.hypot(mouse.x - origin.x, mouse.y - origin.y) < 6) return
+              started = true
+              Drag.active = true
+            }
+            Drag.onDragStarted: root.dragging = true
+            Drag.onDragFinished: action => {
+              root.dragging = false
+              if (action === Qt.CopyAction) root.close()
+            }
+            onClicked: if (!started) root.launch(["xdg-open", shot.filePath])
           }
         }
       }
