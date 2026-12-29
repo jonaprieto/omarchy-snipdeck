@@ -56,9 +56,16 @@ LaTeX, con fracciones, raíces, potencias, subíndices y símbolos comunes. Puls
 Pulsa **U** o elige la gota y arrastra un rectángulo para desenfocarlo.
 Para ocultar datos privados usa el escudo **D**. El desenfoque puede dejar detalles visibles.
 
-Snipdeck 0.4 necesita el editor de la rama local de Omasnap 1.27.0 en
-`~/Work/snipdeck-omasnap`. Desde ese directorio ejecuta `bin/build` y
-`install -Dm755 build/omasnap ~/.local/bin/snipdeck-editor`. Se mantiene el
-paquete original de Omarchy.
+Snipdeck 0.4 necesita su propio editor: Omasnap 1.27.0 con los cambios de
+`omasnap.patch`. Se instala como `snipdeck-editor` y el paquete original de
+Omarchy no cambia:
+
+```bash
+git clone --branch v1.27.0 https://github.com/omacom/omasnap.git ~/Work/snipdeck-omasnap
+cd ~/Work/snipdeck-omasnap
+git apply ~/Work/snipdeck/omasnap.patch
+bin/build
+install -Dm755 build/omasnap ~/.local/bin/snipdeck-editor
+```
 
 Para compartir, arrastra la miniatura o la hora de una captura desde el historial. El panel se aparta durante el arrastre. Desde la vista previa flotante, arrastra la imagen para compartir y usa Mayús al arrastrar para mover la ventana. En el editor pulsa P para fijar la imagen y arrastrarla. El destino debe aceptar archivos o imágenes.

@@ -1,0 +1,810 @@
+diff --git a/README.md b/README.md
+index ebcaaf3..66f7e96 100644
+--- a/README.md
++++ b/README.md
+@@ -499,7 +499,7 @@ the completion notification. Hovering the stack and in-progress
+ actions pause the countdown; it resumes when the preview is idle again. Clicking,
+ scrolling, copying, or editing does not pin the preview. The pin button,
+ `Ctrl+P` on a focused preview, or `T` ("tack") while hovered keeps it until closed.
+-Dragging the preview also pins it, even if the drag only reorders the stack.
++Shift-dragging the preview also pins it, even if the drag only reorders the stack.
+ `T` remains the Text shortcut in the editor. Kept shots show a
+ pin icon in the active window-border color, even when the other controls are
+ hidden. Unpinning starts a fresh
+@@ -531,7 +531,7 @@ display image; the clipboard, saved files, and editor retain every original pixe
+ 
+ The preview is 200 logical pixels wide with the display's aspect ratio (height
+ clamped to 50–400 pixels). It fills that frame with a top-anchored cover crop;
+-copy, edit and drag-out still use the complete full-resolution image. Drag the
++copy, edit and drag-out still use the complete full-resolution image. Shift-drag the
+ image background, or use `Super`+left-drag, to move a pin. Dragging over the stack
+ opens an insertion gap, and releasing snaps it into that gap. The fan stays open
+ during a drag. Moving or closing a stacked pin closes the gap; pins dragged entirely clear of the stack
+@@ -566,7 +566,8 @@ Automatic expiry compacts the stack without transferring keyboard focus.
+ | Input on a pin | Action |
+ |---|---|
+ | Pin button, `Ctrl+P` while focused, `T` while hovered | Keep on screen; press again to unpin and restart the countdown |
+-| Drag the image background, `Super`+left-drag | Move the preview and keep it on screen, including when reordering the stack |
++| Drag the image | Share the PNG with a file drop target |
++| Shift-drag the image background, `Super`+left-drag | Move the preview and keep it on screen, including when reordering the stack |
+ | Edit button, `A` / `E` while hovered | Annotate the capture while keeping the same pin |
+ | Link button, `L` / `F` while hovered | Save the capture if needed and copy its file path |
+ | Folder button, `R` while hovered | Save the capture if needed and show it in the default file browser |
+@@ -658,3 +659,20 @@ the repository root while retaining its relevant commit history.
+ The bundled Neucha, JetBrains Mono, and Inter Display fonts are distributed
+ under the SIL Open Font License. Their provenance and hashes are recorded in
+ `assets/FONTS.md`; their licenses are installed with the application.
++
++## Snipdeck editor changes
++
++This local branch tracks the Omasnap 1.27.0 editor used by Snipdeck. Build with
++`bin/build` and install the resulting `build/omasnap` as
++`~/.local/bin/snipdeck-editor`. The packaged Omasnap can coexist with it.
++
++- **J / ∑** enters math mode. Click to place a formula and press Enter to
++  render. Double-click to edit the source. Use the wheel to set the size.
++  Try `x_{1,2} = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}`. The parser supports
++  grouped superscripts and subscripts, fractions, roots, common Greek letters,
++  operators and Unicode. It draws literal glyphs for unknown commands and
++  ordinary text for input over 2048 UTF-16 code units. No TeX engine runs.
++- **U / droplet** applies a cosmetic blur inside a dragged rectangle. Use
++  **D / shield** for sensitive data. Blur can leave recognizable details.
++- **T** switches back to regular text. Undo and redo work on both new tools.
++  The working document keeps the math source. Exported PNGs are flattened.
+diff --git a/src/capture.cpp b/src/capture.cpp
+index ea58750..6f47a0d 100644
+--- a/src/capture.cpp
++++ b/src/capture.cpp
+@@ -2,6 +2,7 @@
+ #include <QTextLayout>
+ #include <QTextOption>
+ #include "capture.hpp"
++#include "formula.hpp"
+ #include "pin-file.hpp"
+ #include "pin-layout.hpp"
+ #include "png.hpp"
+@@ -127,8 +128,17 @@ QStringList annotationTextLines(const Annotation &annotation,
+   return lines;
+ }
+ 
++static QPainterPath formulaPath(const Annotation &a) {
++  const auto font = annotationTextFont(a.size, a.textFont);
++  return formula::layout(a.text, font.pixelSize(), a.start - QPointF(0, QFontMetricsF(font).ascent()));
++}
++
+ QRectF annotationTextBounds(const Annotation &annotation,
+                            qreal canvasWidth) {
++  if (annotation.formula && annotation.text.size() <= 2048) {
++    const qreal pad = annotation.textBackground == TextBackground::Pill ? 6 : 2;
++    return formulaPath(annotation).boundingRect().adjusted(-pad, -pad, pad, pad);
++  }
+   const QFontMetricsF metrics(
+       annotationTextFont(annotation.size, annotation.textFont));
+   const QStringList lines = annotationTextLines(annotation, canvasWidth);
+@@ -892,6 +902,13 @@ void drawAnnotation(QPainter &painter, const Annotation &annotation,
+     painter.setBrush(QColor(248, 245, 235));
+     painter.drawRoundedRect(pill, radius, radius);
+   }
++  if (annotation.formula && annotation.text.size() <= 2048) {
++    const auto path = formulaPath(annotation);
++    if (annotation.textBackground == TextBackground::Outline)
++      painter.strokePath(path, QPen(Qt::white, 3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
++    painter.fillPath(path, annotation.color);
++    return;
++  }
+   painter.setFont(font);
+   painter.setPen(annotation.color);
+   painter.setBrush(Qt::NoBrush);
+@@ -1006,6 +1023,17 @@ QVector<QColor> aggregateRedactionPalette(const QImage &image,
+ void applyRedactions(QImage &image, const QVector<Annotation> &annotations,
+                      qreal scaleX, qreal scaleY,
+                      const QPointF &originOffset = {}) {
++  // Destroy protected pixels before a blur could spread their colors outside
++  // the protected rectangle, irrespective of the order the tools were applied.
++  QVector<Annotation> protectedLayers;
++  bool hasBlur = false;
++  for (const auto &layer : annotations) {
++    if (layer.kind != Annotation::Kind::Redaction) continue;
++    if (layer.redactionStyle == RedactionStyle::Blur) hasBlur = true;
++    else protectedLayers.push_back(layer);
++  }
++  if (hasBlur && !protectedLayers.isEmpty())
++    applyRedactions(image, protectedLayers, scaleX, scaleY, originOffset);
+   for (const Annotation &annotation : annotations) {
+     if (annotation.kind != Annotation::Kind::Redaction)
+       continue;
+@@ -1013,6 +1041,19 @@ void applyRedactions(QImage &image, const QVector<Annotation> &annotations,
+                                             scaleY, originOffset);
+     if (region.isEmpty())
+       continue;
++    if (annotation.redactionStyle == RedactionStyle::Blur) {
++      // Low-pass filter only the chosen pixels. This is cosmetic, never a
++      // substitute for solid or randomized redaction.
++      const QSize small(std::max(1, qRound(region.width() / (14 * scaleX))),
++                        std::max(1, qRound(region.height() / (14 * scaleY))));
++      const QImage filtered = image.copy(region).scaled(small, Qt::IgnoreAspectRatio,
++                                                       Qt::SmoothTransformation);
++      QPainter painter(&image);
++      painter.setCompositionMode(QPainter::CompositionMode_Source);
++      painter.setRenderHint(QPainter::SmoothPixmapTransform);
++      painter.drawImage(region, filtered);
++      continue;
++    }
+     QVector<QColor> palette;
+     if (annotation.redactionStyle == RedactionStyle::Pixelate)
+       palette = aggregateRedactionPalette(image, region);
+@@ -2353,6 +2394,8 @@ QJsonObject annotationToJson(const Annotation &annotation) {
+   }
+   if (annotation.kind == Annotation::Kind::Text)
+     object.insert(QStringLiteral("textWidth"), annotation.textWidth);
++  if (annotation.formula)
++    object.insert(QStringLiteral("formula"), true);
+   if (!annotation.text.isEmpty())
+     object.insert(QStringLiteral("text"), annotation.text);
+   if (annotation.kind == Annotation::Kind::Text)
+@@ -2376,7 +2419,9 @@ QJsonObject annotationToJson(const Annotation &annotation) {
+   }
+   if (annotation.kind == Annotation::Kind::Redaction) {
+     object.insert(QStringLiteral("redactionStyle"),
+-                  annotation.redactionStyle == RedactionStyle::Solid
++                  annotation.redactionStyle == RedactionStyle::Blur
++                      ? QStringLiteral("blur")
++                      : annotation.redactionStyle == RedactionStyle::Solid
+                       ? QStringLiteral("solid")
+                       : QStringLiteral("pixelate"));
+     object.insert(QStringLiteral("seed"),
+@@ -2423,6 +2468,7 @@ bool annotationFromJson(const QJsonObject &object, Annotation &annotation,
+       object.value(QStringLiteral("curveControl")).isArray())
+     annotation.curveControl =
+         pointFromArray(object.value(QStringLiteral("curveControl")));
++  annotation.formula = object.value(QStringLiteral("formula")).toBool();
+   annotation.text = object.value(QStringLiteral("text")).toString();
+   annotation.textWidth = object.value(QStringLiteral("textWidth")).toDouble(0.0);
+   annotation.textFont = textFontFromStyleName(
+@@ -2440,7 +2486,9 @@ bool annotationFromJson(const QJsonObject &object, Annotation &annotation,
+       stroke::minimumSmoothingLevel, stroke::maximumSmoothingLevel);
+   const QString redactionStyle =
+       object.value(QStringLiteral("redactionStyle")).toString();
+-  annotation.redactionStyle = redactionStyle == QStringLiteral("solid")
++  annotation.redactionStyle = redactionStyle == QStringLiteral("blur")
++                                  ? RedactionStyle::Blur
++                                  : redactionStyle == QStringLiteral("solid")
+                                   ? RedactionStyle::Solid
+                                   : RedactionStyle::Pixelate;
+   annotation.redactionSeed =
+diff --git a/src/capture.hpp b/src/capture.hpp
+index 0ae43bf..430735d 100644
+--- a/src/capture.hpp
++++ b/src/capture.hpp
+@@ -62,7 +62,7 @@ enum class CanvasBoundaryMode { Framed, Overflow, Image };
+ enum class QuickOutputMode { None, Copy, Save, Both, CopyAndPreview };
+ 
+ enum class SpotlightShape { Ellipse, Rectangle, RoundedRectangle };
+-enum class RedactionStyle { Solid, Pixelate };
++enum class RedactionStyle { Solid, Pixelate, Blur };
+ enum class TextBackground { Plain, Pill, Outline };
+ enum class TextFont { Neucha, JetBrainsMono, InterDisplay };
+ enum class ArrowStyle { Standard, Pointy, Curved, Double };
+@@ -110,6 +110,7 @@ struct Annotation {
+   /// Pen post-stroke smoothing level (0--6); unused by other layer kinds.
+   int smoothingLevel = 0;
+ 
++  bool formula = false;
+   bool operator==(const Annotation &) const = default;
+ };
+ 
+diff --git a/src/editor.cpp b/src/editor.cpp
+index 10b5d36..be769d2 100644
+--- a/src/editor.cpp
++++ b/src/editor.cpp
+@@ -168,10 +168,7 @@ constexpr qreal kToolbarImageGap = 18.0;
+ // Preserve the editor's established top inset without capture-mode chrome.
+ constexpr qreal kToolbarTop = 39.0;
+ /// Extra spacing between toolbar groups (history / style / tools / actions),
+-/// so the row reads as clusters rather than one flat strip. Ordinary gaps are
+-/// tightened from 4px to 2.5px; across the 20 gaps that exactly pays for these
+-/// three 10px additions, keeping the existing 840px toolbar envelope and,
+-/// crucially, the canvas fit geometry derived from its scale.
++/// with 2.5px gaps inside each group and room for Math and Blur.
+ constexpr qreal kToolbarGroupGap = 10;
+ constexpr qreal kMinimumRedactionExtent = 5.0;
+ constexpr int kBackdropDim = 143;
+@@ -599,6 +596,7 @@ TextFont nextTextFont(TextFont textFont) {
+ }
+ 
+ QString redactionStyleName(RedactionStyle style) {
++  if (style == RedactionStyle::Blur) return QStringLiteral("Blur");
+   return style == RedactionStyle::Solid ? QStringLiteral("Solid")
+                                         : QStringLiteral("Pixelate");
+ }
+@@ -1518,9 +1516,12 @@ QString CaptureEditor::toolStatus() const {
+     return spotlightStatus(spotlightShape_, spotlightMagnification_,
+                            spotlightBorder_);
+   case Tool::Redact:
++    if (redactionStyle_ == RedactionStyle::Blur)
++      return QStringLiteral("Blur · U · drag a region · use D for sensitive data");
+     return QStringLiteral("Redact · %1 · D toggles style")
+         .arg(redactionStyleName(redactionStyle_).toLower());
+   case Tool::Text:
++    if (mathTool_) return QStringLiteral("Math · click to type x^2, a_i, \\frac{a}{b} or \\sqrt{x} · Enter to render");
+     return QStringLiteral("Text · %1 · size %2 · Shift+T cycles font · click "
+                           "to type")
+         .arg(annotationTextFontName(textFont_))
+@@ -2667,14 +2668,16 @@ CaptureEditor::toolbarButtons(QVector<qreal> *groupDividers,
+   QVector<ToolbarButton> buttons;
+   const qreal scale = toolbarScale(width());
+   const qreal height = 36 * scale;
+-  const qreal gap = 2.5 * scale;
+-  const qreal groupGap = kToolbarGroupGap * scale;
++  // Fit the two new actions horizontally without shifting the canvas or changing its zoom.
++  const qreal horizontalScale = scale * kToolbarWidth / 917.0;
++  const qreal gap = 2.5 * horizontalScale;
++  const qreal groupGap = kToolbarGroupGap * horizontalScale;
+   const qreal total = kToolbarWidth * scale;
+   qreal x = (width() - total) / 2.0;
+   const qreal y = toolbarTop();
+   auto add = [&](qreal buttonWidth, QString action, QString label,
+                  QString tooltip, QColor color = {}) {
+-    const qreal scaledWidth = buttonWidth * scale;
++    const qreal scaledWidth = buttonWidth * horizontalScale;
+     buttons.push_back({QRectF(x, y, scaledWidth, height), std::move(action),
+                        std::move(label), std::move(tooltip), color});
+     x += scaledWidth + gap;
+@@ -2737,7 +2740,9 @@ CaptureEditor::toolbarButtons(QVector<qreal> *groupDividers,
+           .arg(spotlightMagnification_, 0, 'f', 1));
+   add(36, QStringLiteral("tool-redact"), {},
+       QStringLiteral("Redact · D · %1 · D again toggles")
+-          .arg(redactionStyleName(redactionStyle_)));
++          .arg(redactionStyleName(redactionStyle_ == RedactionStyle::Blur ? RedactionStyle::Solid : redactionStyle_)));
++  add(36, QStringLiteral("tool-blur"), {},
++      QStringLiteral("Blur · U · drag a region · use Redact for private data"));
+   add(36, QStringLiteral("tool-cut"), {},
+       cutInsertHint()
+           ? QStringLiteral("Insert a band · drag across")
+@@ -2749,6 +2754,8 @@ CaptureEditor::toolbarButtons(QVector<qreal> *groupDividers,
+           .arg(QString::fromLatin1(
+               kTextSizeNames.at(static_cast<std::size_t>(textSizeIndex_))))
+           .arg(textBackgroundName(textBackground_)));
++  add(36, QStringLiteral("tool-math"), {},
++      QStringLiteral("Math · J · x^2, a_i, \\frac{a}{b}, \\sqrt{x} · Enter to render"));
+   add(36, QStringLiteral("tool-ocr"), {},
+       QStringLiteral("Copy all text in the image · O"));
+   endGroup();
+@@ -3852,6 +3859,7 @@ void CaptureEditor::beginText(const QPointF &point, int annotationIndex,
+     textColor_ = annotation.color;
+     textSize_ = annotation.size;
+     textEditFont_ = annotation.textFont;
++    editingMath_ = annotation.formula;
+     textPoint_ =
+         annotation.start -
+         QPointF(0, QFontMetricsF(annotationTextFont(textSize_, textEditFont_))
+@@ -3866,6 +3874,7 @@ void CaptureEditor::beginText(const QPointF &point, int annotationIndex,
+     textColor_ = annotationColor();
+     textSize_ = kTextSizes.at(static_cast<std::size_t>(textSizeIndex_));
+     textEditFont_ = textFont_;
++    editingMath_ = mathTool_;
+   }
+ 
+   textLineCapacity_ = std::max(1, lineCapacity);
+@@ -3888,6 +3897,7 @@ void CaptureEditor::beginText(const QPointF &point, int annotationIndex,
+           "border: none; margin: 0; padding: 0;"
+           " }")
+           .arg(textColor_.name()));
++  textEditor_->setPlaceholderText(editingMath_ ? QStringLiteral("x^2") : QString());
+   textEditor_->setPlainText(existingText);
+   layoutTextEditor();
+   textEditor_->show();
+@@ -3912,6 +3922,7 @@ void CaptureEditor::acceptText(bool keepSelected) {
+         QPointF(0, QFontMetricsF(annotationTextFont(textSize_, textEditFont_))
+                        .ascent());
+     annotation.text = text;
++    annotation.formula = editingMath_;
+     annotation.color = textColor_;
+     annotation.size = textSize_;
+     annotation.textFont = textEditFont_;
+@@ -4389,7 +4400,14 @@ void CaptureEditor::handleToolbar(const QString &action) {
+     }
+     selectedAnnotation_ = -1;
+   }
+-  else if (action == QStringLiteral("tool-redact")) {
++  else if (action == QStringLiteral("tool-blur")) {
++    redactionStyle_ = RedactionStyle::Blur;
++    tool_ = Tool::Redact;
++    selectedAnnotation_ = -1;
++    setStatus(toolStatus());
++  } else if (action == QStringLiteral("tool-redact")) {
++    if (redactionStyle_ == RedactionStyle::Blur)
++      redactionStyle_ = tool_ == Tool::Redact ? RedactionStyle::Pixelate : RedactionStyle::Solid;
+     if (tool_ == Tool::Redact) {
+       redactionStyle_ = redactionStyle_ == RedactionStyle::Solid
+                             ? RedactionStyle::Pixelate
+@@ -4406,8 +4424,16 @@ void CaptureEditor::handleToolbar(const QString &action) {
+     setStatus(cutInsertHint()
+                   ? QStringLiteral("Insert a band · drag across")
+                   : QStringLiteral("Cut: drag across a band to remove it"));
++  } else if (action == QStringLiteral("tool-math")) {
++    mathTool_ = true;
++    tool_ = Tool::Text;
++    selectedAnnotation_ = -1;
++    setStatus(toolStatus());
+   } else if (action == QStringLiteral("tool-text")) {
+-    if (tool_ == Tool::Text)
++    const bool wasMath = mathTool_;
++    if (wasMath) setStatus(QStringLiteral("Text · click to type"));
++    mathTool_ = false;
++    if (tool_ == Tool::Text && !wasMath)
+       toggleTextBackground();
+     else
+       tool_ = Tool::Text;
+@@ -4797,7 +4823,13 @@ void CaptureEditor::keyPressEvent(QKeyEvent *event) {
+       tool_ = Tool::Spotlight;
+     }
+     selectedAnnotation_ = -1;
++  } else if (event->key() == Qt::Key_J && !event->modifiers()) {
++    handleToolbar(QStringLiteral("tool-math"));
++  } else if (event->key() == Qt::Key_U && !event->modifiers()) {
++    handleToolbar(QStringLiteral("tool-blur"));
+   } else if (event->key() == Qt::Key_D) {
++    if (redactionStyle_ == RedactionStyle::Blur)
++      redactionStyle_ = tool_ == Tool::Redact ? RedactionStyle::Pixelate : RedactionStyle::Solid;
+     if (selectedAnnotation_ >= 0 && selectedAnnotation_ < annotations_.size() &&
+         annotations_.at(selectedAnnotation_).kind ==
+             Annotation::Kind::Redaction) {
+@@ -4830,6 +4862,10 @@ void CaptureEditor::keyPressEvent(QKeyEvent *event) {
+   } else if (event->key() == Qt::Key_T &&
+              event->modifiers() == Qt::ShiftModifier) {
+     cycleTextFont();
++  } else if (event->key() == Qt::Key_T && mathTool_) {
++    mathTool_ = false;
++    tool_ = Tool::Text;
++    setStatus(toolStatus());
+   } else if (event->key() == Qt::Key_T) {
+     const bool textSelected =
+         selectedAnnotation_ >= 0 && selectedAnnotation_ < annotations_.size() &&
+@@ -6414,7 +6450,9 @@ void CaptureEditor::mouseReleaseEvent(QMouseEvent *event) {
+         tool_ == Tool::Spotlight ? spotlightBorder_ : annotationSize_;
+     selectedAnnotation_ = -1;
+     const bool redacted = tool_ == Tool::Redact;
+-    setStatus(redacted
++    setStatus(redacted && redactionStyle_ == RedactionStyle::Blur
++                  ? QStringLiteral("Blur added · cosmetic only · D for redaction")
++                  : redacted
+                   ? QStringLiteral("%1 redaction added · V for select mode")
+                         .arg(redactionStyleName(redactionStyle_))
+                   : QStringLiteral("Layer added · V for select mode"));
+@@ -7407,11 +7445,11 @@ QVector<QPair<QString, QString>> editorHotkeyEntries() {
+           {QStringLiteral("C"), QStringLiteral("Marker")},
+           {QStringLiteral("R / E"), QStringLiteral("Rectangle / Ellipse")},
+           {QStringLiteral("X"), QStringLiteral("Cut out a band · Ctrl inserts")},
+-          {QStringLiteral("T"), QStringLiteral("Text")},
++          {QStringLiteral("T / J"), QStringLiteral("Text / Math")},
+           {QStringLiteral("Double click"), QStringLiteral("Edit text layer")},
+           {QStringLiteral("1–8"), QStringLiteral("Color")},
+           {QStringLiteral("Wheel"), QStringLiteral("Zoom selected / tool size")},
+-          {QStringLiteral("D / O"), QStringLiteral("Redact / OCR text")},
++          {QStringLiteral("D / U / O"), QStringLiteral("Redact / Blur / OCR")},
+           {QStringLiteral("B / P"), QStringLiteral("Backdrop / Pin on screen")},
+           {QStringLiteral("W"), QStringLiteral("Editor to window / overlay")},
+           {QStringLiteral("Ctrl+Z"), QStringLiteral("Undo")},
+@@ -7903,7 +7941,9 @@ void CaptureEditor::paintEdit(QPainter &painter) {
+         painter.drawRoundedRect(handle, 3, 3);
+   }
+ 
+-  const QString currentTool = toolAction(tool_);
++  const QString currentTool = tool_ == Tool::Text && mathTool_ ? QStringLiteral("tool-math")
++      : tool_ == Tool::Redact && redactionStyle_ == RedactionStyle::Blur ? QStringLiteral("tool-blur")
++      : toolAction(tool_);
+   const QFont buttonFont = chromeFont(11, true);
+   painter.setFont(buttonFont);
+   QVector<qreal> toolbarDividers;
+@@ -8023,13 +8063,16 @@ void CaptureEditor::paintEdit(QPainter &painter) {
+              tool_ == Tool::Marker || tool_ == Tool::Redact ||
+              tool_ == Tool::Rectangle || tool_ == Tool::Ellipse ||
+              tool_ == Tool::Text) {
+-    const QString selectedAction = toolAction(tool_);
++    const QString selectedAction = currentTool;
+     for (const ToolbarButton &button : buttons) {
+       if (button.action == selectedAction ||
+           (tool_ == Tool::Arrow &&
+            button.action.startsWith(QStringLiteral("tool-arrow-")))) {
+         QString tooltip;
+-        if (tool_ == Tool::Text) {
++        if ((tool_ == Tool::Text && mathTool_) ||
++            (tool_ == Tool::Redact && redactionStyle_ == RedactionStyle::Blur)) {
++          tooltip = toolStatus();
++        } else if (tool_ == Tool::Text) {
+           tooltip = QStringLiteral(
+                         "%1 · S  M  L · current %2 · Scroll wheel · %3 · T "
+                         "again cycles style · Shift+T cycles font")
+diff --git a/src/editor.hpp b/src/editor.hpp
+index 745e0d0..94c1c71 100644
+--- a/src/editor.hpp
++++ b/src/editor.hpp
+@@ -964,6 +964,8 @@ private:
+   qreal textSize_ = 4.0;
+   /// Typeface held by the active inline draft (existing layer or next-label
+   /// default), kept alongside textSize_ so its baseline does not jump.
++  bool mathTool_ = false;
++  bool editingMath_ = false;
+   TextFont textEditFont_ = TextFont::Neucha;
+   /// The inline editor's pill and caret are painted by the editor itself
+   /// (the multiline editor stays transparent with its own caret hidden) so the
+diff --git a/src/formula.hpp b/src/formula.hpp
+new file mode 100644
+index 0000000..8ed51f7
+--- /dev/null
++++ b/src/formula.hpp
+@@ -0,0 +1,167 @@
++#pragma once
++
++#include <QFontMetricsF>
++#include <QHash>
++#include <QPainterPath>
++#include <utility>
++
++// A small, literal math language. Input is never sent to a shell or TeX engine.
++// Each box has its baseline at y=0, including nested script and fraction boxes.
++namespace formula {
++struct Box {
++  QPainterPath ink;
++  qreal advance = 0;
++  void append(const Box &part, qreal x, qreal y) {
++    ink.addPath(part.ink.translated(x, y));
++    advance = std::max(advance, x + part.advance);
++  }
++};
++
++inline Box glyph(const QString &text, qreal em) {
++  QFont font(QStringLiteral("DejaVu Serif"));
++  font.setPixelSize(qRound(em));
++  Box box;
++  box.ink.addText(QPointF(), font, text);
++  box.advance = QFontMetricsF(font).horizontalAdvance(text);
++  return box;
++}
++
++class Parser {
++  QString input;
++  qsizetype pos = 0;
++  bool valid = true;
++  QChar peek() const { return pos < input.size() ? input.at(pos) : QChar(); }
++
++  Box atom(qreal em, int depth) {
++    if (depth > 24 || pos >= input.size()) {
++      valid = false;
++      return {};
++    }
++    const QChar c = input.at(pos++);
++    if (c == '{') {
++      Box group = sequence(em, depth + 1);
++      if (peek() != '}')
++        valid = false;
++      else
++        ++pos;
++      return group;
++    }
++    if (c != '\\') {
++      if (c.isHighSurrogate() && peek().isLowSurrogate()) {
++        ++pos;
++        return glyph(input.mid(pos - 2, 2), em);
++      }
++      return glyph(QString(c), em);
++    }
++    const auto start = pos;
++    while (peek().isLetter())
++      ++pos;
++    if (pos == start && pos < input.size())
++      return glyph(QString(input.at(pos++)), em);
++    const QString cmd = input.mid(start, pos - start);
++    const qreal rule = std::max(1., em * .055);
++    if (cmd == "mathbb" && peek() == '{' && pos + 2 < input.size() &&
++        input.at(pos + 2) == '}') {
++      const QString keys = QStringLiteral("RCNZQP");
++      const auto i = keys.indexOf(input.at(pos + 1));
++      if (i >= 0) {
++        pos += 3;
++        return glyph(QStringLiteral("ℝℂℕℤℚℙ").mid(i, 1), em);
++      }
++    }
++    if (cmd == "frac") {
++      const qreal small = std::max(8., em * .85);
++      const Box top = atom(small, depth + 1);
++      const Box bottom = atom(small, depth + 1);
++      const qreal width = std::max(top.advance, bottom.advance) + em * .25;
++      Box box;
++      box.append(top, (width - top.advance) / 2,
++                 -em * .42 - top.ink.boundingRect().bottom());
++      box.append(bottom, (width - bottom.advance) / 2,
++                 -em * .08 - bottom.ink.boundingRect().top());
++      box.ink.addRect(0, -em * .25 - rule / 2, width, rule);
++      box.advance = width;
++      return box;
++    }
++    if (cmd == "sqrt") {
++      const Box body = atom(em, depth + 1);
++      const auto bounds = body.ink.boundingRect();
++      const qreal top = std::min(-em * .78, bounds.top()) - em * .11;
++      const qreal bottom = std::max(0., bounds.bottom());
++      Box box;
++      box.append(body, em * .82, 0);
++      QPainterPath radical;
++      radical.moveTo(0, -em * .26);
++      radical.lineTo(em * .16, -em * .32);
++      radical.lineTo(em * .36, bottom);
++      radical.lineTo(em * .68, top);
++      radical.lineTo(box.advance + em * .07, top);
++      QPainterPathStroker stroke;
++      stroke.setWidth(rule);
++      box.ink.addPath(stroke.createStroke(radical));
++      box.advance += em * .12;
++      return box;
++    }
++    static const QHash<QString, QString> symbols{
++        {"alpha", "α"},      {"beta", "β"},    {"gamma", "γ"},
++        {"delta", "δ"},      {"epsilon", "ε"}, {"theta", "θ"},
++        {"lambda", "λ"},     {"mu", "μ"},      {"pi", "π"},
++        {"rho", "ρ"},        {"tau", "τ"},     {"sigma", "σ"},
++        {"omega", "ω"},      {"phi", "φ"},     {"psi", "ψ"},
++        {"Delta", "Δ"},      {"Gamma", "Γ"},   {"Sigma", "Σ"},
++        {"Omega", "Ω"},      {"sum", "∑"},     {"int", "∫"},
++        {"prod", "∏"},       {"infty", "∞"},   {"le", "≤"},
++        {"leq", "≤"},        {"ge", "≥"},      {"geq", "≥"},
++        {"ne", "≠"},         {"neq", "≠"},     {"approx", "≈"},
++        {"pm", "±"},         {"times", "×"},   {"cdot", "⋅"},
++        {"div", "÷"},        {"to", "→"},      {"rightarrow", "→"},
++        {"Rightarrow", "⇒"}, {"partial", "∂"}, {"nabla", "∇"},
++        {"forall", "∀"},     {"exists", "∃"},  {"in", "∈"},
++        {"mathbbR", "ℝ"},    {"sin", "sin"},   {"cos", "cos"},
++        {"tan", "tan"},      {"log", "log"},   {"ln", "ln"},
++        {"lim", "lim"}};
++    return glyph(symbols.value(cmd, QStringLiteral("\\") + cmd), em);
++  }
++
++  Box sequence(qreal em, int depth) {
++    Box result;
++    while (valid && pos < input.size() && peek() != '}') {
++      const auto base = atom(em, depth);
++      result.append(base, result.advance, 0);
++      const auto x = result.advance + .04 * em;
++      while (valid && (peek() == '^' || peek() == '_')) {
++        const bool raised = input.at(pos++) == '^';
++        const Box script = atom(std::max(8., em * .68), depth + 1);
++        const auto bounds = base.ink.boundingRect();
++        result.append(script, x,
++                      raised ? std::min(-.48 * em, bounds.top() + em * .22)
++                             : std::max(.28 * em, bounds.bottom() + em * .18));
++      }
++    }
++    return result;
++  }
++
++public:
++  explicit Parser(QString source) : input(std::move(source)) {}
++  QPainterPath layout(qreal em) {
++    if (input.size() > 2 && input.startsWith('$') && input.endsWith('$'))
++      input = input.mid(1, input.size() - 2);
++    auto result = sequence(em, 0);
++    if (!valid || pos != input.size())
++      return glyph(input, em).ink;
++    return result.ink;
++  }
++};
++
++inline QPainterPath layout(const QString &source, qreal em, QPointF origin) {
++  QPainterPath ink;
++  qreal y = origin.y();
++  for (const auto &line : source.split('\n')) {
++    auto row = Parser(line).layout(em);
++    auto bounds = row.boundingRect();
++    ink.addPath(row.translated(origin.x(), y - bounds.top()));
++    y += std::max(em, bounds.height()) + em * .25;
++  }
++  return ink;
++}
++} // namespace formula
+diff --git a/src/icons.cpp b/src/icons.cpp
+index 7a87539..20742c1 100644
+--- a/src/icons.cpp
++++ b/src/icons.cpp
+@@ -116,6 +116,28 @@ void drawToolbarIcon(QPainter &painter, const QRectF &bounds,
+     if (label == QStringLiteral("filled"))
+       painter.setBrush(color);
+     painter.drawEllipse(QRectF(3, 6, 18, 12));
++  } else if (action == QStringLiteral("tool-math")) {
++    QPainterPath sum;
++    sum.moveTo(19, 7);
++    sum.lineTo(19, 4);
++    sum.lineTo(5, 4);
++    sum.lineTo(13, 12);
++    sum.lineTo(5, 20);
++    sum.lineTo(19, 20);
++    sum.lineTo(19, 17);
++    painter.drawPath(sum);
++  } else if (action == QStringLiteral("tool-blur")) {
++    QPainterPath drop;
++    drop.moveTo(12, 2);
++    drop.cubicTo(10, 6, 5, 10, 5, 14);
++    drop.cubicTo(5, 23, 19, 23, 19, 14);
++    drop.cubicTo(19, 10, 14, 6, 12, 2);
++    painter.drawPath(drop);
++    painter.setPen(Qt::NoPen);
++    painter.setBrush(color);
++    for (int y = 10; y <= 17; y += 3)
++      for (int x = 9; x <= 15; x += 3)
++        painter.drawEllipse(QPointF(x, y), (x - 6) / 8., (x - 6) / 8.);
+   } else if (action == QStringLiteral("tool-redact")) {
+     QPainterPath shield;
+     shield.moveTo(12, 3);
+diff --git a/src/pin.cpp b/src/pin.cpp
+index af23499..8d2a9ad 100644
+--- a/src/pin.cpp
++++ b/src/pin.cpp
+@@ -937,7 +937,14 @@ protected:
+     painter.drawText(pill, Qt::AlignCenter, toast_);
+   }
+ 
++  void mouseReleaseEvent(QMouseEvent *event) override {
++    if (event->button() == Qt::LeftButton)
++      sharePress_.reset();
++    QWidget::mouseReleaseEvent(event);
++  }
++
+   void mousePressEvent(QMouseEvent *event) override {
++    sharePress_.reset();
+     if (event->button() == Qt::MiddleButton) {
+       close();
+       return;
+@@ -972,6 +979,11 @@ protected:
+         reopenInEditor();
+         return;
+       }
++      if (!event->modifiers().testFlag(Qt::ShiftModifier)) {
++        sharePress_ = event->pos();
++        event->accept();
++        return;
++      }
+       if (QWindow *handle = windowHandle())
+         handle->startSystemMove();
+       beginDragWatch();
+@@ -1380,10 +1392,16 @@ protected:
+   }
+ 
+   void mouseMoveEvent(QMouseEvent *event) override {
++    if (sharePress_ && event->buttons().testFlag(Qt::LeftButton) &&
++        (event->pos() - *sharePress_).manhattanLength() >= QApplication::startDragDistance()) {
++      sharePress_.reset();
++      beginFileDrag();
++      return;
++    }
+     pointerWokeDuringWatch();
+     watchCompositorDrag(event->modifiers());
+     const int control = controlRectAt(event->position());
+-    setCursor(control >= 0 ? Qt::PointingHandCursor : Qt::ArrowCursor);
++    setCursor(control >= 0 ? Qt::PointingHandCursor : Qt::OpenHandCursor);
+     if (control != hoveredControl_) {
+       hoveredControl_ = control;
+       QToolTip::hideText();
+@@ -1425,14 +1443,14 @@ protected:
+     QMimeData *mime = new QMimeData;
+     const QList<QUrl> urls{QUrl::fromLocalFile(path_)};
+     mime->setUrls(urls);
+-    mime->setText(urls.constFirst().toLocalFile());
++    // Text editors should receive the PNG instead of inserting its local path.
+     if (!dragPng_.isEmpty())
+       mime->setData(QStringLiteral("image/png"), dragPng_);
+     QDrag drag(this);
+     drag.setMimeData(mime);
+     if (!dragPreview_.isNull())
+       drag.setPixmap(QPixmap::fromImage(dragPreview_));
+-    drag.exec(Qt::CopyAction | Qt::MoveAction);
++    drag.exec(Qt::CopyAction);
+     fileDragActive_ = false;
+     endStackDrag();
+   }
+@@ -1682,6 +1700,7 @@ private:
+   qreal opacity_ = 1.0;
+   bool expired_ = false;
+   bool stackInteracting_ = false;
++  std::optional<QPoint> sharePress_;
+   bool fileDragActive_ = false;
+   qreal tilt_ = 0.0;
+   qreal tiltTarget_ = 0.0;
+diff --git a/tests/editor-smoke.cpp b/tests/editor-smoke.cpp
+index 911bf75..d369519 100644
+--- a/tests/editor-smoke.cpp
++++ b/tests/editor-smoke.cpp
+@@ -1478,6 +1478,70 @@ bool runTextAwareHighlighterEditorCheck(QApplication &application,
+   return true;
+ }
+ 
++bool runSnipdeckTools(QApplication &app, const QString &dir) {
++  CaptureData capture;
++  capture.monitor.name = QStringLiteral("TEST");
++  capture.monitor.geometry = {0, 0, 1000, 580};
++  capture.monitor.pixelSize = {1000, 580};
++  capture.monitor.scale = 1;
++  capture.source = QImage(640, 300, QImage::Format_RGB32);
++  capture.source.fill(Qt::white);
++  capture.previewSize = capture.source.size();
++  {
++    QPainter p(&capture.source);
++    p.setPen(Qt::black);
++    p.setFont(chromeFont(22, true));
++    p.drawText(45, 62, QStringLiteral("Notes     •     Quadratic formula"));
++    p.drawText(45, 245, QStringLiteral("Example     123 456 789"));
++  }
++  CaptureEditor editor(capture, CaptureEditor::CaptureMode::File);
++  editor.setSuppressSnapshots(true);
++  editor.resize(1000, 580);
++  editor.show();
++  app.processEvents();
++  auto at = [&](int x, int y) {
++    return editor.toScreenPointForTest(QPointF(x, y)).toPoint();
++  };
++  QTest::mouseClick(&editor, Qt::LeftButton, Qt::NoModifier,
++                    editor.toolbarButtonCenterForTest(QStringLiteral("tool-math")));
++  QTest::mouseClick(&editor, Qt::LeftButton, Qt::NoModifier, at(46, 98));
++  auto *draft = editor.findChild<QPlainTextEdit *>();
++  if (!draft || !draft->isVisible()) return false;
++  draft->setPlainText(QStringLiteral("x_{1,2} = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}"));
++  QTest::keyClick(draft, Qt::Key_Return);
++  app.processEvents();
++  if (editor.annotationCountForTest() != 1 ||
++      !editor.operationLog().constLast().annotations.constFirst().formula)
++    return false;
++  const QImage before = editor.renderCurrentOutput();
++  QTest::mouseClick(&editor, Qt::LeftButton, Qt::NoModifier,
++                    editor.toolbarButtonCenterForTest(QStringLiteral("tool-blur")));
++  QTest::mousePress(&editor, Qt::LeftButton, Qt::NoModifier, at(155, 214));
++  QTest::mouseMove(&editor, at(370, 262));
++  QTest::mouseRelease(&editor, Qt::LeftButton, Qt::NoModifier, at(370, 262));
++  app.processEvents();
++  if (editor.annotationCountForTest() != 2 ||
++      editor.operationLog().constLast().annotations.constFirst().redactionStyle != RedactionStyle::Blur)
++    return false;
++  const QImage after = editor.renderCurrentOutput();
++  QTemporaryDir temporary;
++  OperationLog log;
++  log.ops = editor.operationLog();
++  log.index = static_cast<int>(log.ops.size());
++  OperationLog loaded;
++  QString message;
++  const auto path = temporary.filePath("annotations.json");
++  if (!saveOperationLog(path, log, message) || !loadOperationLog(path, loaded, message)
++      || loaded.ops != log.ops) return false;
++  editor.grab().save(dir + "/snipdeck.png");
++  after.save(dir + "/formula.png");
++  if (before == after) return false;
++  QTest::keyClick(&editor, Qt::Key_Z, Qt::ControlModifier);
++  if (editor.renderCurrentOutput() != before) return false;
++  QTest::keyClick(&editor, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
++  return editor.renderCurrentOutput() == after;
++}
++
+ bool runSecureRedactionChecks(QString &error) {
+   error = QStringLiteral("Secure redaction rendering check failed");
+   CaptureData capture;
+@@ -12779,6 +12843,10 @@ int main(int argc, char **argv) {
+     qWarning().noquote() << snapshotError;
+     return 203;
+   }
++  if (!runSnipdeckTools(application, outputDirectory)) {
++    qWarning("Math or blur smoke test failed");
++    return 211;
++  }
+   if (!runSecureRedactionChecks(snapshotError)) {
+     qWarning().noquote() << snapshotError;
+     return 71;
+diff --git a/tests/pin-interaction-smoke.cpp b/tests/pin-interaction-smoke.cpp
+index 79d8594..3820cf5 100644
+--- a/tests/pin-interaction-smoke.cpp
++++ b/tests/pin-interaction-smoke.cpp
+@@ -509,7 +509,7 @@ bool runPinInteractionSmoke(QString &error) {
+     if (drag.superDrag)
+       QTest::keyPress(&window, Qt::Key_Meta);
+     else
+-      QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, background);
++      QTest::mousePress(&window, Qt::LeftButton, Qt::ShiftModifier, background);
+     if (!writePosition(origin.translated(drag.movement)))
+       return false;
+     if (drag.waitForPoll && !QTest::qWaitFor(isKept, 1500)) {
