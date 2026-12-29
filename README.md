@@ -1,22 +1,22 @@
-![Panel de Snipdeck](panel.png)
+![The Snipdeck panel](panel.png)
 
 # Snipdeck
 
-Panel de captura para Omarchy con Omasnap instalado. El temporizador oculta el panel y espera antes de iniciar la selección. En desplazamiento, abre el editor desde la vista previa. Al desactivar la anotación previa se aplican las preferencias de guardado y copia de Omasnap.
+A capture panel for Omarchy that uses the installed Omasnap. With a delay set, the panel hides and waits before the selection starts. For scrolling captures, open the editor from the preview. With editing first turned off, Omasnap's own save and copy settings apply.
 
-| Atajo | Acción |
+| Shortcut | Action |
 |---|---|
-| 1–5 | Inteligente, región, ventana, pantalla o desplazamiento |
-| T | Alternar entre captura inmediata y espera de 3, 5 o 10 segundos |
-| E | Alternar la edición previa |
-| Espacio | Capturar |
-| Ctrl+V | Editar una imagen del portapapeles |
-| ? | Mostrar u ocultar atajos |
-| Q | Salir |
+| 1–5 | Smart, region, window, screen or scroll |
+| T | Switch between no delay and a 3, 5 or 10 second delay |
+| E | Turn editing first on or off |
+| Space | Capture |
+| Ctrl+V | Edit an image from the clipboard |
+| ? | Show or hide the shortcuts |
+| Q | Quit |
 
-## Instalación
+## Install
 
-El widget y la aplicación se instalan por separado. Primero la aplicación, que requiere Qt 6 y CMake:
+The app and the bar widget are installed separately. Start with the app, which needs Qt 6 and CMake:
 
 ```bash
 gh repo clone jonaprieto/omarchy-snipdeck ~/Work/snipdeck
@@ -25,40 +25,40 @@ bin/test
 cmake --install build --prefix ~/.local
 ```
 
-Después el widget:
+Then add the widget:
 
 ```bash
 omarchy plugin add https://github.com/jonaprieto/omarchy-snipdeck.git --enable
 ```
 
-## Barra de Omarchy
+## Omarchy bar
 
-El widget `jonaprieto.snipdeck` abre el historial con clic izquierdo y el panel de captura con clic derecho. Lee los PNG guardados en `~/Pictures/Screenshots` o en `OMASNAP_SCREENSHOT_DIR`. Desplázate para ver más. Abre una miniatura con el visor predeterminado, edítala con Omasnap o copia su contenido con wl-copy. Los recortes que solo se copiaron al portapapeles no aparecen en el historial.
+Left click the `jonaprieto.snipdeck` widget to open the history, or right click it to open the capture panel. The history lists the PNG files saved in `~/Pictures/Screenshots` or in `OMASNAP_SCREENSHOT_DIR`. Scroll to see more. Click a thumbnail to open it in the default viewer, edit it with Omasnap, or copy it with wl-copy. Captures that were only copied to the clipboard do not appear in the history.
 
-Los iconos de cada fila permiten editar, copiar, abrir y mover a la papelera. Confirma con el segundo botón de papelera o cancela con ×. Para recuperar una captura, abre la papelera del gestor de archivos. Esta acción requiere `gio`.
+The icons on each row edit, copy, open or move the screenshot to the trash. Confirm with the second trash button, or cancel with ×. To get a screenshot back, open the trash in your file manager. Moving to the trash needs `gio`.
 
-## Edición y envío
+## Editing and sharing
 
-Activa «Editar al capturar» en la barra o pulsa E en el panel. La opción está activa inicialmente y se guarda en `~/.config/snipdeck-edit-first`. Los comandos `snipdeck --quick smart` y `snipdeck --quick fullscreen` siguen esa preferencia. Se usan para Impr Pant, Super+Ctrl+Alt+C y los atajos de MacMode ⌘⇧3 y ⌘⇧4. Los atajos de solo copia omiten el editor. Las capturas con desplazamiento se editan desde la vista previa.
+Turn on "Edit immediately" in the bar card, or press E in the panel. It is on by default and is saved in `~/.config/snipdeck-edit-first`. The commands `snipdeck --quick smart` and `snipdeck --quick fullscreen` follow this setting. They are used for Print Screen, Super+Ctrl+Alt+C and the MacMode shortcuts ⌘⇧3 and ⌘⇧4. Shortcuts that only copy skip the editor. Scrolling captures are edited from the preview.
 
-Arrastra una miniatura del historial hacia una aplicación que acepte archivos PNG. Se comparte el archivo guardado completo. Haz clic para abrirlo.
+Drag a thumbnail from the history into any app that accepts PNG files. This shares the whole saved file. Click it to open it.
 
-## Matemáticas y desenfoque
+## Math and blur
 
-![Editor de Snipdeck con una fórmula y un área desenfocada](editor.png)
+![The Snipdeck editor with a formula and a blurred area](editor.png)
 
-Pulsa **J** o elige **∑**, haz clic en la captura, escribe una expresión como
-`x_{1,2} = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}` y pulsa **Enter**.
-Puedes editarla con doble clic antes de exportar. Se admite un subconjunto de
-LaTeX, con fracciones, raíces, potencias, subíndices y símbolos comunes. Pulsa
-**T** para volver al texto normal.
+Press **J** or choose **∑**, click on the capture, type an expression such as
+`x_{1,2} = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}` and press **Enter**.
+Double-click it to edit it before exporting. A subset of LaTeX is supported:
+fractions, roots, powers, subscripts and common symbols. Press **T** to go back
+to plain text.
 
-Pulsa **U** o elige la gota y arrastra un rectángulo para desenfocarlo.
-Para ocultar datos privados usa el escudo **D**. El desenfoque puede dejar detalles visibles.
+Press **U** or choose the drop, then drag a rectangle to blur it. To hide
+private data, use the shield, **D**. A blur can leave details visible.
 
-Snipdeck 0.4 necesita su propio editor: Omasnap 1.27.0 con los cambios de
-`omasnap.patch`. Se instala como `snipdeck-editor` y el paquete original de
-Omarchy no cambia:
+Snipdeck 0.4 needs its own editor: Omasnap 1.27.0 with the changes in
+`omasnap.patch`. It is installed as `snipdeck-editor`, and Omarchy's own package
+stays as it is:
 
 ```bash
 git clone --branch v1.27.0 https://github.com/omacom/omasnap.git ~/Work/snipdeck-omasnap
@@ -68,4 +68,4 @@ bin/build
 install -Dm755 build/omasnap ~/.local/bin/snipdeck-editor
 ```
 
-Para compartir, arrastra la miniatura o la hora de una captura desde el historial. El panel se cierra al soltar. Desde la vista previa flotante, arrastra la imagen para compartir y usa Mayús al arrastrar para mover la ventana. En el editor pulsa P para fijar la imagen y arrastrarla. El destino debe aceptar archivos o imágenes.
+To share, drag a screenshot's thumbnail or time from the history. The card closes when you let go. In the floating preview, drag the image to share it, or hold Shift while dragging to move the window. In the editor, press P to pin the image and drag it. The target must accept files or images.
