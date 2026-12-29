@@ -14,7 +14,22 @@ Panel de captura para Omarchy con Omasnap instalado. El temporizador oculta el p
 | ? | Mostrar u ocultar atajos |
 | Q | Salir |
 
-Ejecuta `bin/test` para compilar y probar con Qt 6 y CMake. Instala con `cmake --install build --prefix ~/.local`.
+## Instalación
+
+El widget y la aplicación se instalan por separado. Primero la aplicación, que requiere Qt 6 y CMake:
+
+```bash
+gh repo clone jonaprieto/omarchy-snipdeck ~/Work/snipdeck
+cd ~/Work/snipdeck
+bin/test
+cmake --install build --prefix ~/.local
+```
+
+Después el widget:
+
+```bash
+omarchy plugin add https://github.com/jonaprieto/omarchy-snipdeck.git --enable
+```
 
 ## Barra de Omarchy
 
