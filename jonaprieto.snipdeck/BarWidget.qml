@@ -282,6 +282,13 @@ BarWidget {
             Drag.proposedAction: Qt.CopyAction
             Drag.mimeData: {
               const payload = { "text/uri-list": "file://" + shot.filePath.split("/").map(encodeURIComponent).join("/") + "\r\n" }
+              // Terminals may only accept plain text. Never paste a line break.
+              const path = shot.filePath
+              if (!/[\x00-\x1f\x7f]/.test(path)) {
+                const arg = /^[a-zA-Z0-9_./-]+$/.test(path) ? path : "'" + path.replace(/'/g, "'\\''") + "'"
+                payload["text/plain;charset=utf-8"] = arg
+                payload["text/plain"] = arg
+              }
               if (png.path && png.loaded) payload["image/png"] = png.data()
               return payload
             }
@@ -295,9 +302,9 @@ BarWidget {
             onPositionChanged: mouse => {
               if (!pressed || started || Math.hypot(mouse.x - origin.x, mouse.y - origin.y) < 6) return
               started = true
+              root.dragging = true
               Drag.active = true
             }
-            Drag.onDragStarted: root.dragging = true
             Drag.onDragFinished: action => {
               root.dragging = false
               if (action === Qt.CopyAction) root.close()
