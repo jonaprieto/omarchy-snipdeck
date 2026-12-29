@@ -68,4 +68,4 @@ bin/build
 install -Dm755 build/omasnap ~/.local/bin/snipdeck-editor
 ```
 
-Para compartir, arrastra la miniatura o la hora de una captura desde el historial. El panel se aparta durante el arrastre. Desde la vista previa flotante, arrastra la imagen para compartir y usa Mayús al arrastrar para mover la ventana. En el editor pulsa P para fijar la imagen y arrastrarla. El destino debe aceptar archivos o imágenes.
+Para compartir, arrastra la miniatura o la hora de una captura desde el historial. El panel se cierra al soltar. Desde la vista previa flotante, arrastra la imagen para compartir y usa Mayús al arrastrar para mover la ventana. En el editor pulsa P para fijar la imagen y arrastrarla. El destino debe aceptar archivos o imágenes.

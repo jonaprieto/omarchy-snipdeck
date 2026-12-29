@@ -13,8 +13,7 @@ BarWidget {
   moduleName: "jonaprieto.snipdeck"
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
-  readonly property string version: "0.4.0"
-  property bool dragging: false
+  readonly property string version: "0.4.1"
   property bool editFirst: true
   FileView {
     id: preference
@@ -36,7 +35,7 @@ BarWidget {
   property string directory: Quickshell.env("OMASNAP_SCREENSHOT_DIR") || Quickshell.env("HOME") + "/Pictures/Screenshots"
   property string feedback: ""
   property string pendingPath: ""
-  function close() { if (dragging) return; opened = false; feedback = ""; pendingPath = "" }
+  function close() { opened = false; feedback = ""; pendingPath = "" }
   function trash(path) {
     if (!opened || remover.running || !path || pendingPath !== path) return
     pendingPath = ""
@@ -94,11 +93,7 @@ BarWidget {
     anchorItem: root
     bar: root.bar
     owner: root
-    // Release the popup grab and empty its input mask during the native
-    // drag. Keep the Wayland source mapped until the receiver finishes.
-    open: root.opened && !root.dragging
-    visible: root.opened || root.dragging
-    triggerMode: root.dragging ? "hover" : "click"
+    open: root.opened
     contentWidth: popup.fittedContentWidth(Style.space(376))
     contentHeight: popup.fittedContentHeight(column.implicitHeight)
 
@@ -264,7 +259,7 @@ BarWidget {
             id: png
             preload: true
             printErrors: false
-            path: root.opened && (share.containsMouse || share.pressed || root.dragging && share.started)
+            path: root.opened && (share.containsMouse || share.pressed || share.started)
                   && shot.fileSize <= 16777216 ? shot.filePath : ""
           }
           MouseArea {
@@ -302,12 +297,11 @@ BarWidget {
             onPositionChanged: mouse => {
               if (!pressed || started || Math.hypot(mouse.x - origin.x, mouse.y - origin.y) < 6) return
               started = true
-              root.dragging = true
               Drag.active = true
             }
-            Drag.onDragFinished: action => {
-              root.dragging = false
-              if (action === Qt.CopyAction) root.close()
+            Drag.onDragFinished: {
+              started = false
+              root.close()
             }
             onClicked: if (!started) root.launch(["xdg-open", shot.filePath])
           }
