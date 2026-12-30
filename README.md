@@ -1,4 +1,4 @@
-![The Snipdeck panel](preview.png)
+<img src="preview.png" alt="A selected region of a website with an arrow drawn on it, the editing toolbar above, and the capture history open in the bar" width="800">
 
 # Snipdeck
 
