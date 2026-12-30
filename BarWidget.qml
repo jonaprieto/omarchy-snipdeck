@@ -13,7 +13,7 @@ BarWidget {
   moduleName: "jonaprieto.snipdeck"
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
-  readonly property string version: "0.4.1"
+  readonly property string version: "0.4.2"
   property bool editFirst: true
   FileView {
     id: preference
@@ -53,7 +53,7 @@ BarWidget {
     close()
     Quickshell.execDetached(args)
   }
-  function capture() { launch([Quickshell.env("HOME") + "/.local/bin/snipdeck"]) }
+  function capture() { launch(["snipdeck"]) }
   Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
   Process {
@@ -213,7 +213,7 @@ BarWidget {
               Action {
                 iconText: "󰏫"
                 tooltipText: strings.t("edit")
-                onClicked: root.launch([Quickshell.env("HOME") + "/.local/bin/snipdeck-editor", "--file", shot.filePath])
+                onClicked: root.launch(["snipdeck-editor", "--file", shot.filePath])
               }
               Action {
                 iconText: "󰆏"

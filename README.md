@@ -19,7 +19,7 @@ A capture panel for Omarchy that uses the installed Omasnap. With a delay set, t
 The app and the bar widget are installed separately. Start with the app, which needs Qt 6 and CMake:
 
 ```bash
-gh repo clone jonaprieto/omarchy-snipdeck ~/Work/snipdeck
+git clone https://github.com/jonaprieto/omarchy-snipdeck.git ~/Work/snipdeck
 cd ~/Work/snipdeck
 bin/test
 cmake --install build --prefix ~/.local

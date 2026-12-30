@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "jonaprieto.snipdeck",
   "name": "Snipdeck",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "author": "jonaprieto",
   "description": "Screenshot history and capture controls",
   "kinds": ["bar-widget"],
