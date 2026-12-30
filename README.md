@@ -1,4 +1,4 @@
-![The Snipdeck panel](panel.png)
+![The Snipdeck panel](preview.png)
 
 # Snipdeck
 
@@ -61,11 +61,26 @@ Snipdeck 0.4 needs its own editor: Omasnap 1.27.0 with the changes in
 stays as it is:
 
 ```bash
-git clone --branch v1.27.0 https://github.com/omacom/omasnap.git ~/Work/snipdeck-omasnap
+git clone https://github.com/omacom/omasnap.git ~/Work/snipdeck-omasnap
 cd ~/Work/snipdeck-omasnap
+git checkout --detach b894dc8f794310247bad223a2f3f36aabf18a65a
 git apply ~/Work/snipdeck/omasnap.patch
 bin/build
 install -Dm755 build/omasnap ~/.local/bin/snipdeck-editor
 ```
 
 To share, drag a screenshot's thumbnail or time from the history. The card closes when you let go. In the floating preview, drag the image to share it, or hold Shift while dragging to move the window. In the editor, press P to pin the image and drag it. The target must accept files or images.
+
+## Remove
+
+```bash
+omarchy plugin remove jonaprieto.snipdeck
+rm ~/.local/bin/snipdeck ~/.local/share/applications/snipdeck.desktop ~/.local/share/icons/hicolor/scalable/apps/snipdeck.svg
+rm -r ~/.local/share/licenses/snipdeck
+```
+
+If you built the editor, also delete `~/.local/bin/snipdeck-editor`. Your screenshots stay where they are, and the editing setting stays in `~/.config/snipdeck-edit-first`.
+
+## License
+
+[MIT](LICENSE), the same as Omarchy.
