@@ -61,11 +61,11 @@ Snipdeck 0.4 needs its own editor: Omasnap 1.27.0 with the changes in
 stays as it is:
 
 ```bash
-git clone https://github.com/omacom/omasnap.git ~/Work/snipdeck-omasnap
-cd ~/Work/snipdeck-omasnap
-git checkout --detach b894dc8f794310247bad223a2f3f36aabf18a65a
-git apply ~/Work/snipdeck/omasnap.patch
-bin/build
+git clone https://github.com/omacom/omasnap.git ~/Work/snipdeck-omasnap &&
+cd ~/Work/snipdeck-omasnap &&
+git checkout --detach b894dc8f794310247bad223a2f3f36aabf18a65a &&
+git apply ~/Work/snipdeck/omasnap.patch &&
+bin/build &&
 install -Dm755 build/omasnap ~/.local/bin/snipdeck-editor
 ```
 
